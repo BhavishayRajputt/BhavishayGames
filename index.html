@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Satisfying Destruction Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1020;
+      font-family: Arial, sans-serif;
+      touch-action: none;
+    }
+    #game {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: radial-gradient(circle at top, #1a264d 0%, #0b1020 45%, #05070f 100%);
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hud {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 5;
+      color: #7ff7ff;
+      background: rgba(0,0,0,.45);
+      border: 1px solid rgba(127,247,255,.25);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(6px);
+    }
+    #instructions {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      background: rgba(0,0,0,.55);
+      padding: 20px;
+    }
+    .card {
+      width: min(92vw, 420px);
+      background: rgba(10,15,28,.92);
+      border: 1px solid rgba(127,247,255,.28);
+      border-radius: 20px;
+      padding: 22px;
+      color: #fff;
+      text-align: center;
+      box-shadow: 0 18px 60px rgba(0,0,0,.45);
+    }
+    .card h1 {
+      font-size: 24px;
+      margin-bottom: 12px;
+      color: #7ff7ff;
+    }
+    .card p {
+      font-size: 15px;
+      line-height: 1.7;
+      opacity: .95;
+      margin-bottom: 16px;
+    }
+    .btn {
+      border: 0;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-weight: 800;
+      font-size: 16px;
+      color: white;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 10px;
+    }
+    #start-btn { background: linear-gradient(135deg, #00c6ff, #0072ff); }
+    #destroy-btn { background: linear-gradient(135deg, #ff6b6b, #ff3d71); }
+    #reset-btn { background: linear-gradient(135deg, #5e72ff, #8a5cff); }
+    #slow-btn { background: linear-gradient(135deg, #00d084, #00a56b); }
+    #panel {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 10;
+      background: linear-gradient(to top, rgba(0,0,0,.92), rgba(0,0,0,.45));
+      border-top: 1px solid rgba(255,255,255,.08);
+      padding: 10px 10px 12px;
+    }
+    .row-title {
+      color: #7ff7ff;
+      font-size: 12px;
+      letter-spacing: 1px;
+      font-weight: 700;
+      margin: 4px 6px 8px;
+      text-transform: uppercase;
+    }
+    .scroller {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 6px 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .chip {
+      min-width: 78px;
+      height: 74px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.08);
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      user-select: none;
+    }
+    .chip.active {
+      background: rgba(127,247,255,.18);
+      border-color: rgba(127,247,255,.6);
+      box-shadow: 0 0 0 1px rgba(127,247,255,.2), 0 0 18px rgba(127,247,255,.18);
+    }
+    .chip .e { font-size: 24px; line-height: 1; }
+    .chip .t { font-size: 10px; opacity: .92; text-align: center; padding: 0 4px; }
+    #controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      padding: 2px 6px 0;
+    }
+    #particles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .particle {
+      position: absolute;
+      border-radius: 50%;
+      will-change: transform, opacity;
+      animation: fly 900ms ease-out forwards;
+    }
+    @keyframes fly {
+      0%   { opacity: 1; transform: translate(0,0) scale(1); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4); }
+    }
+    #toast {
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      transform: translateX(-50%);
+      z-index: 30;
+      background: rgba(0,0,0,.72);
+      color: white;
+      border: 1px solid rgba(255,255,255,.12);
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity .25s ease;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="canvas"></canvas>
+    <div id="particles"></div>
+    <div id="toast">Pick an item and a tool</div>
+
+    <div id="hud">Score: <span id="score">0</span></div>
+
+    <div id="instructions">
+      <div class="card">
+        <h1>🎮 Satisfying Destruction</h1>
+        <p>
+          Select an item, select a tool, then press <b>Destroy</b>.<br>
+          Works on mobile browser and can be shared as a single HTML file.
+        </p>
+        <button class="btn" id="start-btn">START GAME</button>
+      </div>
+    </div>
+
+    <div id="panel">
+      <div class="row-title">Items</div>
+      <div class="scroller" id="items"></div>
+
+      <div class="row-title">Tools</div>
+      <div class="scroller" id="tools"></div>
+
+      <div id="controls">
+        <button class="btn" id="destroy-btn">DESTROY</button>
+        <button class="btn" id="slow-btn">SLOW-MO: OFF</button>
+        <button class="btn" id="reset-btn">RESET</button>
+        <button class="btn" id="random-btn">RANDOMIZE</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const toastEl = document.getElementById('toast');
+    const instructionsEl = document.getElementById('instructions');
+    const particlesEl = document.getElementById('particles');
+    const itemsEl = document.getElementById('items');
+    const toolsEl = document.getElementById('tools');
+    const slowBtn = document.getElementById('slow-btn');
+
+    let W = 0, H = 0;
+    let score = 0;
+    let slowMo = false;
+    let destroyed = false;
+    let selectedItemIndex = -1;
+    let selectedToolIndex = -1;
+    let currentItem = null;
+    let currentTool = null;
+
+    const items = [
+      { n:'Soap', e:'🧼', c:'#ff7ab6', kind:'soft', base: 20 },
+      { n:'Jelly', e:'🍮', c:'#ff6b6b', kind:'soft', base: 24 },
+      { n:'Kinetic Sand', e:'🏖️', c:'#d8b36a', kind:'granular', base: 18 },
+      { n:'Clay', e:'🎨', c:'#ff9f43', kind:'soft', base: 22 },
+      { n:'Slime', e:'🟢', c:'#43e97b', kind:'stretch', base: 28 },
+      { n:'Marshmallow', e:'🍡', c:'#f7d9ff', kind:'soft', base: 16 },
+      { n:'Foam', e:'🧽', c:'#ffeaa7', kind:'soft', base: 14 },
+      { n:'Crystal', e:'💎', c:'#74b9ff', kind:'hard', base: 35 },
+      { n:'Glass Orb', e:'🔮', c:'#b2a4ff', kind:'hard', base: 34 },
+      { n:'Ice', e:'🧊', c:'#c8f2ff', kind:'hard', base: 26 },
+      { n:'Chalk', e:'📝', c:'#ffffff', kind:'brittle', base: 30 },
+      { n:'Dry Flower', e:'🌸', c:'#ff7aa2', kind:'brittle', base: 15 },
+      { n:'Honeycomb', e:'🍯', c:'#f6c453', kind:'brittle', base: 19 },
+      { n:'Cake', e:'🍰', c:'#ff8f8f', kind:'soft', base: 21 },
+      { n:'Candy', e:'🍬', c:'#ff5fb3', kind:'soft', base: 23 },
+      { n:'Wax Seal', e:'🕯️', c:'#e74c3c', kind:'brittle', base: 17 },
+      { n:'Clay Pot', e:'🏺', c:'#d99058', kind:'hard', base: 33 },
+      { n:'Sand Castle', e:'🏰', c:'#e0c15a', kind:'granular', base: 20 },
+      { n:'Resin', e:'🧪', c:'#8e6bff', kind:'hard', base: 29 },
+      { n:'Soap Flower', e:'🌹', c:'#ff7ab6', kind:'soft', base: 18 },
+      { n:'Frozen Honey', e:'🍯', c:'#ffb000', kind:'hard', base: 25 },
+      { n:'Crystal Kiwi', e:'🥝', c:'#30d158', kind:'hard', base: 30 },
+      { n:'Magnetic Slime', e:'🧲', c:'#7f8c8d', kind:'stretch', base: 27 },
+      { n:'Cosmic Crystal', e:'🌟', c:'#ff7cf7', kind:'hard', base: 36 }
+    ];
+
+    const tools = [
+      { n:'Knife', e:'🔪', t:'cut', mult: 1.8, tone: 740 },
+      { n:'Press', e:'⚙️', t:'crush', mult: 2.0, tone: 180 },
+      { n:'Hammer', e:'🔨', t:'smash', mult: 1.6, tone: 260 },
+      { n:'Hands', e:'✋', t:'squeeze', mult: 1.2, tone: 520 },
+      { n:'Wire', e:'🧵', t:'slice', mult: 1.5, tone: 880 },
+      { n:'Needle', e:'📌', t:'pierce', mult: 1.1, tone: 980 },
+      { n:'Heat', e:'🔥', t:'melt', mult: 1.0, tone: 420 },
+      { n:'Water', e:'💧', t:'dissolve', mult: 0.8, tone: 330 },
+      { n:'Freeze', e:'❄️', t:'freeze', mult: 1.0, tone: 640 },
+      { n:'Grinder', e:'⚙️', t:'grind', mult: 1.7, tone: 1200 },
+      { n:'Explode', e:'💥', t:'explode', mult: 2.2, tone: 90 }
+    ];
+
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W;
+      canvas.height = H;
+      draw();
+    }
+
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toastEl.classList.remove('show'), 1200);
+    }
+
+    function saveScore() {
+      scoreEl.textContent = score;
+    }
+
+    function buildChips() {
+      itemsEl.innerHTML = '';
+      items.forEach((it, i) => {
+        const d = document.createElement('div');
+        d.className = 'chip';
+        d.innerHTML = `<div class="e">${it.e}</div><div class="t">${it.n}</div>`;
+        d.addEventListener('click', () => {
+          selectedItemIndex = i;
+          currentItem = it;
+          document.querySelectorAll('#items .chip').forEach((x, idx) => x.classList.toggle('active', idx === i));
+          destroyed = false;
+          draw();
+        });
+        itemsEl.appendChild(d);
+      });
+
+      toolsEl.innerHTML = '';
+      tools.forEach((to, i) => {
+        const d = document.createElement('div');
+        d.className = 'chip';
+        d.innerHTML = `<div class="e">${to.e}</div><div class="t">${to.n}</div>`;
+        d.addEventListener('click', () => {
+          selectedToolIndex = i;
+          currentTool = to;
+          document.querySelectorAll('#tools .chip').forEach((x, idx) => x.classList.toggle('active', idx === i));
+        });
+        toolsEl.appendChild(d);
+      });
+    }
+
+    function drawItemShape(x, y, s, item, broken = false) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.shadowBlur = 30;
+      ctx.shadowColor = item.c;
+
+      if (!broken) {
+        if (item.kind === 'hard') {
+          ctx.beginPath();
+          ctx.moveTo(0, -s);
+          ctx.lineTo(s * .7, -s * .2);
+          ctx.lineTo(s * .9, s * .5);
+          ctx.lineTo(0, s * .85);
+          ctx.lineTo(-s * .9, s * .5);
+          ctx.lineTo(-s * .7, -s * .2);
+          ctx.closePath();
+          ctx.fillStyle = item.c;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,.5)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (item.kind === 'brittle') {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = (Math.PI * 2 * i) / 8;
+            const r = s * (0.78 + Math.sin(i * 2.3) * 0.07);
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = item.c;
+          ctx.fill();
+        } else if (item.kind === 'granular') {
+          ctx.fillStyle = item.c;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s * 1.05, s * .82, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          for (let i = 0; i < 80; i++) {
+            const px = (Math.random() - .5) * s * 1.8;
+            const py = (Math.random() - .5) * s * 1.2;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,.25)';
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = item.c;
+          ctx.beginPath();
+          ctx.arc(0, 0, s, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255,255,255,.25)';
+          ctx.beginPath();
+          ctx.arc(-s * .25, -s * .25, s * .22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        const pieces = item.kind === 'hard' ? 7 : item.kind === 'brittle' ? 5 : 3;
+        for (let i = 0; i < pieces; i++) {
+          ctx.save();
+          ctx.rotate((Math.PI * 2 * i) / pieces + (Math.random() * .25));
+          ctx.translate((i % 2 ? 1 : -1) * s * .18, (i % 3 - 1) * s * .06);
+          ctx.beginPath();
+          if (item.kind === 'hard' || item.kind === 'brittle') {
+            ctx.moveTo(0, -s * .65);
+            ctx.lineTo(s * .28, -s * .1);
+            ctx.lineTo(s * .15, s * .55);
+            ctx.lineTo(-s * .2, s * .18);
+            ctx.closePath();
+          } else {
+            ctx.arc(0, 0, s * .45, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = item.c;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const cx = W / 2;
+      const cy = H * .43;
+      const s = Math.min(W, H) * .15;
+
+      if (currentItem) {
+        drawItemShape(cx, cy, s, currentItem, destroyed);
+
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 22px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(currentItem.n, cx, cy + s + 40);
+
+        if (currentTool) {
+          ctx.fillStyle = '#7ff7ff';
+          ctx.font = '700 16px Arial';
+          ctx.fillText(`Tool: ${currentTool.n}`, cx, cy + s + 70);
+        }
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,255,255,.75)';
+        ctx.font = '700 18px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Pick an item below', cx, cy);
+        ctx.restore();
+      }
+    }
+
+    function playSound() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const a = new AC();
+        const o = a.createOscillator();
+        const g = a.createGain();
+        o.connect(g);
+        g.connect(a.destination);
+        o.type = currentTool?.t === 'crush' || currentTool?.t === 'smash' ? 'square' : 'triangle';
+        o.frequency.value = currentTool?.tone || 440;
+        g.gain.setValueAtTime(0.001, a.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.18, a.currentTime + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.42);
+        o.start();
+        o.stop(a.currentTime + 0.45);
+      } catch (e) {}
+    }
+
+    function burstParticles(color, count = 24) {
+      const rect = canvas.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height * .43;
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const size = 4 + Math.random() * 7;
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 70 + Math.random() * (slowMo ? 220 : 150);
+        p.style.left = x + 'px';
+        p.style.top = y + 'px';
+        p.style.width = size + 'px';
+        p.style.height = size + 'px';
+        p.style.background = color;
+        p.style.boxShadow = `0 0 10px ${color}`;
+        p.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+        p.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+        particlesEl.appendChild(p);
+        setTimeout(() => p.remove(), 1000);
+      }
+    }
+
+    function selectRandom() {
+      const i = Math.floor(Math.random() * items.length);
+      const t = Math.floor(Math.random() * tools.length);
+      selectedItemIndex = i;
+      selectedToolIndex = t;
+      currentItem = items[i];
+      currentTool = tools[t];
+      document.querySelectorAll('#items .chip').forEach((x, idx) => x.classList.toggle('active', idx === i));
+      document.querySelectorAll('#tools .chip').forEach((x, idx) => x.classList.toggle('active', idx === t));
+      destroyed = false;
+      draw();
+    }
+
+    function destroy() {
+      if (!currentItem || !currentTool) {
+        toast('Pick an item and a tool');
+        return;
+      }
+      destroyed = true;
+      score += Math.round(currentItem.base * currentTool.mult);
+      saveScore();
+      playSound();
+      burstParticles(currentItem.c, currentTool.t === 'explode' ? 70 : 28);
+      draw();
+      toast(`${currentTool.n} + ${currentItem.n}`);
+
+      if (!slowMo) {
+        setTimeout(() => {
+          destroyed = false;
+          currentItem = null;
+          currentTool = null;
+          selectedItemIndex = -1;
+          selectedToolIndex = -1;
+          document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+          draw();
+        }, 500);
+      }
+    }
+
+    function resetGame() {
+      score = 0;
+      destroyed = false;
+      currentItem = null;
+      currentTool = null;
+      selectedItemIndex = -1;
+      selectedToolIndex = -1;
+      saveScore();
+      particlesEl.innerHTML = '';
+      document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+      draw();
+    }
+
+    function toggleSlow() {
+      slowMo = !slowMo;
+      slowBtn.textContent = `SLOW-MO: ${slowMo ? 'ON' : 'OFF'}`;
+      toast(slowMo ? 'Slow-mo ON' : 'Slow-mo OFF');
+    }
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      instructionsEl.style.display = 'none';
+      toast('Game started');
+      draw();
+    });
+
+    document.getElementById('destroy-btn').addEventListener('click', destroy);
+    document.getElementById('reset-btn').addEventListener('click', resetGame);
+    document.getElementById('slow-btn').addEventListener('click', toggleSlow);
+    document.getElementById('random-btn').addEventListener('click', selectRandom);
+
+    canvas.addEventListener('click', () => {
+      if (!instructionsEl || instructionsEl.style.display !== 'none') return;
+      destroy();
+    });
+
+    window.addEventListener('resize', resize);
+
+    buildChips();
+    resize();
+    selectRandom();
+  </script>
+</body>
+</html>
